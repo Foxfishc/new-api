@@ -74,32 +74,45 @@ export function GroupRuleStatusCard({
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
-  const loadStatus = useCallback(
-    async (manual: boolean) => {
-      if (manual) setRefreshing(true)
-      try {
-        const response = manual
-          ? await refreshGroupRuleStatus()
-          : await getGroupRuleStatus()
-        if (response.success && response.data) {
-          setStatus(response.data)
-          if (response.data.changed) onProfileUpdate()
-        } else {
-          toast.error(response.message || t('Failed to load group rule status'))
-        }
-      } catch {
-        toast.error(t('Failed to load group rule status'))
-      } finally {
-        setLoading(false)
-        setRefreshing(false)
+  const applyStatus = useCallback(
+    (response: Awaited<ReturnType<typeof getGroupRuleStatus>>) => {
+      if (response.success && response.data) {
+        setStatus(response.data)
+        if (response.data.changed) onProfileUpdate()
+      } else {
+        toast.error(response.message || t('Failed to load group rule status'))
       }
     },
     [onProfileUpdate, t]
   )
 
   useEffect(() => {
-    void loadStatus(false)
-  }, [loadStatus])
+    let active = true
+    void getGroupRuleStatus()
+      .then((response) => {
+        if (active) applyStatus(response)
+      })
+      .catch(() => {
+        if (active) toast.error(t('Failed to load group rule status'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [applyStatus, t])
+
+  async function refreshStatus() {
+    setRefreshing(true)
+    try {
+      applyStatus(await refreshGroupRuleStatus())
+    } catch {
+      toast.error(t('Failed to load group rule status'))
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -148,7 +161,7 @@ export function GroupRuleStatusCard({
             type='button'
             variant='outline'
             size='sm'
-            onClick={() => void loadStatus(true)}
+            onClick={() => void refreshStatus()}
             disabled={refreshing}
             aria-label={t('Refresh group rule status')}
           >
